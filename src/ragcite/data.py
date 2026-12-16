@@ -67,14 +67,24 @@ def pick_subset(ids: list[str], sources: list[str], gold: set[str], n_docs: int,
     return keep, info
 
 
+VARIANT_SEP = "~v"
+
+
+def base_id(doc_id: str) -> str:
+    """Strip a variant suffix: `X~v2` is the second version of document X. Evaluation counts any version as document X."""
+    return doc_id.split(VARIANT_SEP)[0]
+
+
 def write_subset(docs_path: str | Path, keep: set[str], out_path: str | Path, batch_size: int = 5000) -> dict:
-    """Stream the big parquet file in batches and write only the kept documents, one row per doc_id.
-    Returns counts, including repeated doc_ids in the source (identical content or conflicting content)."""
+    """Stream the big parquet file in batches and write only the kept documents.
+    The corpus repeats a few doc_ids. A repeat with identical content is skipped; a repeat with different content is a
+    second version of the document and is kept under the id `<id>~v2` (`~v3` ...), so no evidence is lost."""
     pf = pq.ParquetFile(docs_path)
     keep_arr = pa.array(sorted(keep))
-    seen: dict[str, int] = {}
-    stats = {"written": 0, "identical_duplicates": 0, "conflicting_duplicates": 0, "conflicting_ids": []}
+    seen: dict[str, list[int]] = {}
+    stats = {"written": 0, "identical_duplicates": 0, "variants_kept": []}
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    col = pf.schema_arrow.get_field_index("doc_id")
     with pq.ParquetWriter(out_path, pf.schema_arrow) as w:
         for batch in pf.iter_batches(batch_size=batch_size):
             tbl = pa.Table.from_batches([batch])
@@ -83,20 +93,22 @@ def write_subset(docs_path: str | Path, keep: set[str], out_path: str | Path, ba
                 continue
             ids = sub.column("doc_id").to_pylist()
             contents = sub.column("content").to_pylist()
-            take = []
+            take, new_ids = [], []
             for k, (i, c) in enumerate(zip(ids, contents)):
                 h = hash(c)
-                if i in seen:
-                    if seen[i] == h:
-                        stats["identical_duplicates"] += 1
-                    else:
-                        stats["conflicting_duplicates"] += 1
-                        stats["conflicting_ids"].append(i)
+                versions = seen.setdefault(i, [])
+                if h in versions:
+                    stats["identical_duplicates"] += 1
                     continue
-                seen[i] = h
+                versions.append(h)
+                new = i if len(versions) == 1 else f"{i}{VARIANT_SEP}{len(versions)}"
+                if new != i:
+                    stats["variants_kept"].append(new)
                 take.append(k)
+                new_ids.append(new)
             if take:
-                w.write_table(sub.take(take))
+                out = sub.take(take).set_column(col, "doc_id", pa.array(new_ids, type=pa.string()))
+                w.write_table(out)
                 stats["written"] += len(take)
     return stats
 

@@ -31,7 +31,7 @@ if info["gold_missing"]:
     print(f"WARNING: {len(info['gold_missing'])} gold ids are not in the corpus, e.g. {info['gold_missing'][:3]}")
 w = write_subset(args.docs, keep, Path(args.out) / "documents.parquet")
 print(f"corpus rows {info['corpus_rows']:,}, unique doc_ids {info['corpus_unique_ids']:,}; wrote {w['written']:,} documents "
-      f"(kept ids {len(keep):,}); repeated doc_ids: {w['identical_duplicates']} identical, {w['conflicting_duplicates']} with different content")
+      f"(kept ids {len(keep):,}); repeated doc_ids: {w['identical_duplicates']} identical (skipped), {len(w['variants_kept'])} with different content (kept as {w['variants_kept']})")
 print("questions without gold documents by type:", no_gold_by_type(qs))
 split = make_split(qs, args.n_dev, args.seed)
 Path("data").mkdir(exist_ok=True)
