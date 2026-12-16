@@ -14,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+ml = ["sentence-transformers>=3"]
 # heavy dependencies are added in the stage that needs them (embeddings, vector store, reranker, API)
 
 [build-system]
