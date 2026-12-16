@@ -4,11 +4,19 @@
 Each method retrieves the top 200 chunks; chunks are mapped to documents (rank order, first appearance); Recall@k and
 Precision@5 are averaged over the questions that have gold documents. The test split needs --allow-test (run it once, at the end).
 """
+import faulthandler
+
+faulthandler.enable()          # a hard crash (segfault) prints where it happened instead of dying silently
+
 import argparse
 import json
 import statistics
 import sys
 from pathlib import Path
+
+import faiss  # noqa: E402,F401  must be imported before torch on macOS (two OpenMP runtimes otherwise crash the first search)
+
+faiss.omp_set_num_threads(1)   # one query at a time: no parallelism to gain, and no thread contention in the latency numbers
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from ragcite.data import base_id, load_questions  # noqa: E402
@@ -43,6 +51,7 @@ print(f"{len(qs)} {args.split} questions with gold documents, window {args.size}
 methods = args.methods.split(",")
 results, timings, saved = {}, {}, {}
 for m in methods:
+    print(f"running {m} ...", flush=True)
     per, tm = [], {}
     saved[m] = {}
     for q in qs:
