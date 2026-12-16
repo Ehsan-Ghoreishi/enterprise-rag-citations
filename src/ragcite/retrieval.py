@@ -13,7 +13,8 @@ from .index import QUERY_PREFIX, bm25_search, build_exact, dense_search, load_em
 
 class Retriever:
     def __init__(self, root: str | Path, encode: Callable[[list[str]], np.ndarray], ef_search: int = 64, exact: bool = True,
-                 query_prefix: str = QUERY_PREFIX):
+                 query_prefix: str = QUERY_PREFIX, candidates: int = 50,
+                 score: Callable[[list[tuple[str, str]]], list[float]] | None = None):
         import faiss
 
         root = Path(root)
@@ -24,6 +25,8 @@ class Retriever:
         self.encode = encode
         self.ef_search = ef_search
         self.query_prefix = query_prefix
+        self.candidates = candidates
+        self.score = score
 
     def embed_query(self, question: str) -> np.ndarray:
         return self.encode([self.query_prefix + question])[0]
@@ -67,7 +70,26 @@ class Retriever:
             ids = rrf([d, b], k=60, top=k)
             t["fusion"] = (time.perf_counter() - t0) * 1000
             return ids, t
+        if method in ("hybrid_cand", "rerank"):
+            d = self.dense(qv, k)
+            b = self.bm25(question, k)
+            cand = rrf([d, b], k=60, top=self.candidates)
+            t["retrieve"] = (time.perf_counter() - t0) * 1000
+            if method == "hybrid_cand":
+                return cand, t
+            t0 = time.perf_counter()
+            texts = self.texts(cand)
+            t["fetch"] = (time.perf_counter() - t0) * 1000
+            t0 = time.perf_counter()
+            scores = self.score([(question, texts[i]) for i in cand])
+            t["rerank"] = (time.perf_counter() - t0) * 1000
+            order = sorted(range(len(cand)), key=lambda j: (-scores[j], j))
+            return [cand[j] for j in order], t
         raise ValueError(method)
+
+    def texts(self, ids: list[int]) -> dict[int, str]:
+        rows = self.con.execute(f"SELECT id, text FROM chunks WHERE id IN ({','.join('?' * len(ids))})", ids).fetchall()
+        return dict(rows)
 
     def docs(self, chunk_ids: list[int]) -> list[str]:
         return [self.base_ids[i] for i in chunk_ids]

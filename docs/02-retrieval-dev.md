@@ -24,7 +24,9 @@ Caveat: documents are formed from the top 200 chunks, so small windows (many chu
 - **efSearch 512** instead of the registered 64 (overlap 0.988 with exact search, 1.9 ms). Deviation from docs/01-plan.md, made on dev evidence.
 - **Candidate generator for the next stages: hybrid (RRF, constant 60).** It is the registered design and never worse than BM25 in these numbers, but the plan must not claim it beats BM25 unless the reranking and answer stages show it. Dense-only is not used further.
 
+## Query prefix ablation (dense only, 100 words, efSearch 512)
+Without the retrieval instruction in front of the question: Recall@5 / @10 / @20 / @50 = 0.577 / 0.636 / 0.675 / 0.750 (exact: 0.584 / 0.636 / 0.684 / 0.759); with it: 0.604 / 0.659 / 0.716 / 0.774 (exact: 0.611 / 0.667 / 0.724 / 0.782). The instruction helps by about 4 points at @20 on both runs; `semantic` questions benefit most (0.447 with, 0.342 without). Kept as registered. Full tables of every run: docs/02-retrieval-dev-tables.md.
+
 ## Still to check on dev before the answer stage
-- Query prefix ablation (`--query-prefix none`), dense only: does the retrieval instruction matter for this model?
 - Questions where every method misses the gold document: reading a sample to see whether the gold document is a poor match, a near-duplicate, or a retrieval failure.
 - Reranker (stage 4) on the top 50 hybrid candidates.
