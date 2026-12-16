@@ -35,7 +35,7 @@ def test_subset_keeps_gold_is_stratified_and_deterministic(tmp_path):
     per = info["distractors_per_source"]
     assert per["slack"] > per["jira"] > per["confluence"] and sum(per.values()) == 170
     n = write_subset(dp, keep, tmp_path / "sub.parquet", batch_size=100)
-    assert n == 200 and set(pq.read_table(tmp_path / "sub.parquet").column("doc_id").to_pylist()) == keep
+    assert n["written"] == 200 and set(pq.read_table(tmp_path / "sub.parquet").column("doc_id").to_pylist()) == keep
     st = length_stats(tmp_path / "sub.parquet")
     assert set(st) == {"slack", "jira", "confluence"} and st["slack"]["docs"] + st["jira"]["docs"] + st["confluence"]["docs"] == 200
 
@@ -56,3 +56,14 @@ def test_split_is_stratified_disjoint_and_complete(tmp_path):
     d = type_counts(qs, sp["dev"])
     assert d == {"basic": 10, "semantic": 5, "info_not_found": 2}
     assert sp == make_split(qs, 17, seed=3)
+
+
+def test_duplicate_doc_ids_are_written_once_and_reported(tmp_path):
+    docs = pa.table({"doc_id": ["a", "b", "b", "c", "c", "d"], "source_type": ["s"] * 6, "title": ["t"] * 6,
+                     "content": ["1", "2", "2", "3", "3-changed", "4"]})
+    pq.write_table(docs, tmp_path / "d.parquet")
+    ids, srcs = doc_index(tmp_path / "d.parquet")
+    keep, info = pick_subset(ids, srcs, {"a"}, 4)
+    assert len(keep) == 4 and info["corpus_rows"] == 6 and info["corpus_unique_ids"] == 4
+    st = write_subset(tmp_path / "d.parquet", keep, tmp_path / "o.parquet")
+    assert st["written"] == 4 and st["identical_duplicates"] == 1 and st["conflicting_duplicates"] == 1 and st["conflicting_ids"] == ["c"]
