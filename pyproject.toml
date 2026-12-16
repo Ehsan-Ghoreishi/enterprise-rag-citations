@@ -1,0 +1,27 @@
+[project]
+name = "enterprise-rag-citations"
+version = "0.1.0"
+description = "Question answering over a simulated company's internal data with enforced, verified source citations (hybrid search, reranking, evaluation)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "huggingface_hub>=0.24",
+    "pydantic>=2.7",
+    "anthropic>=0.40",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# heavy dependencies are added in the stage that needs them (embeddings, vector store, reranker, API)
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ragcite"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
