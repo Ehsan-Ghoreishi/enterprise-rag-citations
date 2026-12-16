@@ -3,7 +3,7 @@
 Question answering over a simulated company's internal data (Slack messages, Jira tickets, Confluence pages) where **every claim must carry a citation that code verifies** against the retrieved text.
 The project measures, not demos: which chunk size, retrieval strategy (keyword, semantic, hybrid) and reranking actually help, on a public benchmark, and what each costs in latency.
 
-**Status: stage 2 (indexing), no results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
+**Status: stage 3 (retrieval evaluation), no results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
 
 ## Data
 [EnterpriseRAG-Bench](https://arxiv.org/pdf/2605.05253) (Hugging Face). The full corpus is about 500,000 documents; this project uses a subset sized for one laptop, built in stage 1.
@@ -38,6 +38,12 @@ nice uv run python scripts/build_index.py --size 100
 nice uv run python scripts/build_index.py --size 60
 nice uv run python scripts/build_index.py --size 150
 ```
+
+## Stage 3: retrieval evaluation (dev split; test only once, at the end)
+```bash
+uv run python scripts/eval_retrieval.py --size 100 --split dev
+```
+Methods: BM25, dense (HNSW), dense exact, hybrid (reciprocal rank fusion). Metrics at document level: Recall@5/10/20/50, Precision@5, by question type, plus latency per stage.
 
 ## Privacy and keys
 The API key is set in the shell only (`export ANTHROPIC_API_KEY=...`), never in files. The benchmark is simulated data; do not index real confidential documents with an external API.
