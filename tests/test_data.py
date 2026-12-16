@@ -58,7 +58,8 @@ def test_split_is_stratified_disjoint_and_complete(tmp_path):
     assert sp == make_split(qs, 17, seed=3)
 
 
-def test_duplicate_doc_ids_are_written_once_and_reported(tmp_path):
+def test_repeated_doc_ids_identical_skipped_different_kept_as_variant(tmp_path):
+    from ragcite.data import base_id
     docs = pa.table({"doc_id": ["a", "b", "b", "c", "c", "d"], "source_type": ["s"] * 6, "title": ["t"] * 6,
                      "content": ["1", "2", "2", "3", "3-changed", "4"]})
     pq.write_table(docs, tmp_path / "d.parquet")
@@ -66,4 +67,8 @@ def test_duplicate_doc_ids_are_written_once_and_reported(tmp_path):
     keep, info = pick_subset(ids, srcs, {"a"}, 4)
     assert len(keep) == 4 and info["corpus_rows"] == 6 and info["corpus_unique_ids"] == 4
     st = write_subset(tmp_path / "d.parquet", keep, tmp_path / "o.parquet")
-    assert st["written"] == 4 and st["identical_duplicates"] == 1 and st["conflicting_duplicates"] == 1 and st["conflicting_ids"] == ["c"]
+    assert st["written"] == 5 and st["identical_duplicates"] == 1 and st["variants_kept"] == ["c~v2"]
+    out = pq.read_table(tmp_path / "o.parquet").to_pylist()
+    assert sorted(r["doc_id"] for r in out) == ["a", "b", "c", "c~v2", "d"]
+    assert {r["doc_id"]: r["content"] for r in out}["c~v2"] == "3-changed"
+    assert base_id("c~v2") == "c" and base_id("c") == "c"
