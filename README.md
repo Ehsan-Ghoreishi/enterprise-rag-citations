@@ -3,7 +3,7 @@
 Question answering over a simulated company's internal data (Slack messages, Jira tickets, Confluence pages) where **every claim must carry a citation that code verifies** against the retrieved text.
 The project measures, not demos: which chunk size, retrieval strategy (keyword, semantic, hybrid) and reranking actually help, on a public benchmark, and what each costs in latency.
 
-**Status: stage 0, scaffold.** No results yet. The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
+**Status: stage 1 (data), no results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
 
 ## Data
 [EnterpriseRAG-Bench](https://arxiv.org/pdf/2605.05253) (Hugging Face). The full corpus is about 500,000 documents; this project uses a subset sized for one laptop, built in stage 1.
@@ -18,14 +18,17 @@ uv pip install -e ".[dev]"
 uv run pytest -q
 ```
 
-## Stage 1: look at the data first
+## Stage 1: data
 ```bash
-# list files and sizes without downloading anything
-uv run python scripts/inspect_dataset.py --repo SJChen02/EnterpriseRAG-Bench
-# download one file and print its structure and a sample record
-uv run python scripts/inspect_dataset.py --repo SJChen02/EnterpriseRAG-Bench --peek <path/in/repo>
+# 1. look first: files and sizes without downloading
+uv run python scripts/inspect_dataset.py --repo onyx-dot-app/EnterpriseRAG-Bench
+# 2. download the two parquet files (1.4 GB, once) into data/raw/
+uv run python scripts/download_data.py
+# 3. build the 50,000-document subset and the dev/test split (rules in docs/01-plan.md)
+uv run python scripts/build_subset.py
 ```
-If the repo id is not found, check the dataset link in the paper (another id, `onyx-dot-app/EnterpriseRAG-Bench`, also appeared in search results).
+`data/` is git-ignored. If the official id is not found, `SJChen02/EnterpriseRAG-Bench` is a copy with the same files (`--repo`).
+The subset is about 10% of the corpus: retrieval here is easier than on the full benchmark, so scores are not comparable with the public leaderboard.
 
 ## Privacy and keys
 The API key is set in the shell only (`export ANTHROPIC_API_KEY=...`), never in files. The benchmark is simulated data; do not index real confidential documents with an external API.

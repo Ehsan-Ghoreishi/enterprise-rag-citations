@@ -26,3 +26,21 @@ Python 3.11+, uv. Embedding and reranker: open-source local models (no API cost)
 
 ## Out of scope
 Cloud deployment, fine-tuning, multilingual retrieval, access control.
+
+## Decisions after reading the dataset card (stage 1, before any experiment)
+
+Facts checked on the dataset card (Hugging Face, `onyx-dot-app/EnterpriseRAG-Bench`; a copy `SJChen02/EnterpriseRAG-Bench` has the same two parquet files, 1.41 GB): 511,962 documents in 9 sources (Slack 285,605; Gmail 121,390; Linear 35,308; Google Drive 25,108; HubSpot 15,017; Fireflies 10,173; GitHub 8,052; Jira 6,120; Confluence 5,189) and 500 questions in 10 types (basic 175, semantic 125, intra-document reasoning 40, project related 40, constrained 30, conflicting info 20, completeness 20, miscellaneous 20, high level 10, info not found 20). Question fields: question_id, question_type, source_types, question, expected_doc_ids, gold_answer, answer_facts. Document fields: doc_id, source_type, title, content.
+
+**Subset.** 50,000 documents: every gold document (expected_doc_ids of all 500 questions) plus random distractors, stratified by source type in proportion to the full corpus, seed 42. Random on purpose: distractors picked with one retriever would favour the other. Consequence: the corpus is about 10% of the original, so retrieval is easier than on the full benchmark and numbers are NOT comparable with the leaderboard. This is stated in the README.
+
+**Split.** 150 dev and 350 test questions, stratified by question_type, seed 42. Retrieval and prompt choices are made on dev. Test is run once per final configuration at the end.
+
+**Chunking.** Word windows of 150, 300 and 600 words with 20% overlap; a document shorter than the window stays whole; title is prepended to every chunk. Exact sizes are confirmed against the per-source length statistics (`data/subset/stats.json`) before the first evaluation, not after.
+
+**Retrieval metrics (document level).** Chunk hits are mapped to document ids and deduplicated in rank order. Recall@k for k in 5, 10, 20, 50 and Precision@5, over questions that have gold documents (480 of 500 expected; the 20 "info not found" questions are scored on abstention instead). Hybrid = reciprocal rank fusion of BM25 and dense rankings, constant 60, no tuning of the constant. Rerank: top 50 candidates to a cross-encoder, keep top 5 for the prompt.
+
+**Answer metrics.** Following the dataset's definition, overall score = mean(correct x completeness): correct is binary, completeness is the fraction of `answer_facts` present in the answer. The judge is Claude with a fixed written rubric (the leaderboard uses another judge model and the full corpus, so absolute scores are not comparable). Extra metrics: citation validity (share of citations whose quote is found in the cited chunk), abstention on "info not found" questions, share of answers with at least one valid citation.
+
+**Budget.** Retrieval experiments cost nothing (local models). Generation plus judging is roughly 1 to 2 cents per question per configuration; a full run over 350 test questions is a few dollars. Generation is run only for the best 2 or 3 retrieval configurations and a baseline.
+
+**Benchmark content stays out of this repository.** The dataset card asks that benchmark data never appears in training corpora (it carries a canary string). `data/` is git-ignored and no question, document or gold answer text is committed or quoted in the docs.
