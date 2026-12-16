@@ -15,14 +15,14 @@ The full corpus is too large for a laptop. Stage 1 builds a subset: all document
 
 ## Stages
 1. Data: inspect structure (`scripts/inspect_dataset.py`), build the subset, write the loader, split dev/test.
-2. Ingestion: chunking (3 sizes), local embedding model, vector store (Qdrant embedded, HNSW parameters recorded).
+2. Ingestion: chunking (3 sizes), local embedding model, FAISS HNSW index and SQLite BM25 index (parameters recorded).
 3. Retrieval: BM25 alone, dense alone, hybrid with reciprocal rank fusion. Metrics: Recall@k, Precision@k against the gold documents.
 4. Reranking: local cross-encoder over the top candidates; compare with and without.
 5. Answering with enforced citations: the model returns answer claims with document id and verbatim quote; code checks each quote against the retrieved chunk (same idea as the grounding check in doc-intel-pipeline); unsupported claims are removed or flagged. Metrics: correctness and completeness (benchmark judge if the harness is usable, else an LLM judge with a written rubric), citation validity rate.
 6. Serving and latency: local FastAPI endpoint; p50/p95/p99 per stage (retrieve, rerank, generate) over at least 200 queries; README, error analysis, limitations.
 
 ## Tools
-Python 3.11+, uv. Embedding and reranker: open-source local models (no API cost). Vector store: Qdrant in embedded mode. Keyword search: BM25. Generation and judge: Claude via the Anthropic API (the only paid part; the key stays in the shell, never in files).
+Python 3.11+, uv. Embedding and reranker: open-source local models (no API cost). Vector index: FAISS HNSW, metadata and BM25 in SQLite. Keyword search: BM25. Generation and judge: Claude via the Anthropic API (the only paid part; the key stays in the shell, never in files).
 
 ## Out of scope
 Cloud deployment, fine-tuning, multilingual retrieval, access control.
@@ -35,7 +35,9 @@ Facts checked on the dataset card (Hugging Face, `onyx-dot-app/EnterpriseRAG-Ben
 
 **Split.** 150 dev and 350 test questions, stratified by question_type, seed 42. Retrieval and prompt choices are made on dev. Test is run once per final configuration at the end.
 
-**Chunking.** Word windows of 100, 200 and 350 words with 20% overlap; a document shorter than the window stays whole; title is prepended to every chunk. First plan was 150/300/600 words; changed after the length statistics of the subset (median 3,000 to 11,000 characters, about 500 to 1,800 words per document) because 600 words is about 800 tokens, above the 512-token input limit typical for small embedding models (to be confirmed for the chosen model): the tail of each chunk would be cut silently. The change was made before any evaluation. Expected chunk counts at 50,000 documents: about 560k, 280k and 160k; embedding speed on this laptop is measured first (stage 2) and the sizes tested on the full subset are reduced if it is too slow.
+**Chunking.** Word windows of 60, 100 and 150 words with 20% overlap; a document shorter than the window stays whole; title is prepended to every chunk. First plan was 150/300/600 words, second 100/200/350: both were changed after measuring with `scripts/benchmark_embedding.py` (bge-small-en-v1.5, 512-token input limit). The data has about 2 tokens per word (identifiers, paths, code), not the 1.3 assumed. Measured on the subset: 60 words median 122 tokens, 0.0% over the limit; 100 words median 201, 0.0% over; 150 words median 302, p95 425, 0.6% over; 200 words 9.6% over and 350 words 98% over, so those were dropped. All changes were made before any retrieval evaluation. Chunk counts at 50,002 documents: 709,957 (60 words), 430,880 (100), 291,557 (150). Measured embedding speed on this laptop (Apple GPU, `mps`): 505, 332 and 226 chunks per second, about 22 minutes per window size.
+
+**Index and parameters (fixed before evaluation).** Embedding model BAAI/bge-small-en-v1.5 (384 dimensions), queries get the model's retrieval prefix, passages none, vectors normalized (inner product = cosine). Vector index: FAISS HNSW, M=32, efConstruction=200, efSearch=64 at query time; an exact (flat) index is built too, to report how much recall the approximate index loses. Keyword index: SQLite FTS5 BM25 with Porter stemming, questions turned into OR queries of their content words (small stop-word list). Qdrant in embedded mode was the first idea; its local mode does no HNSW search and is meant for small collections (as far as I know from its documentation), so it cannot show HNSW parameters at 700k vectors, and it was dropped in favour of FAISS plus SQLite.
 
 **Retrieval metrics (document level).** Chunk hits are mapped to document ids and deduplicated in rank order. Recall@k for k in 5, 10, 20, 50 and Precision@5, over questions that have gold documents (470 of 500: 30 questions have no gold document: 20 "info not found", scored on abstention instead, and 10 "high level", scored on answers only (confirmed in `stats.json`)). Hybrid = reciprocal rank fusion of BM25 and dense rankings, constant 60, no tuning of the constant. Rerank: top 50 candidates to a cross-encoder, keep top 5 for the prompt.
 
