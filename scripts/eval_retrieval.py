@@ -35,6 +35,8 @@ ap.add_argument("--methods", default="bm25,dense,dense_exact,hybrid")
 ap.add_argument("--n-chunks", type=int, default=200, help="chunks retrieved per method")
 ap.add_argument("--ef-search", type=int, default=64)
 ap.add_argument("--model", default="BAAI/bge-small-en-v1.5")
+ap.add_argument("--reranker", default="BAAI/bge-reranker-base", help="cross-encoder used by the rerank method")
+ap.add_argument("--candidates", type=int, default=50, help="hybrid candidates passed to the reranker")
 ap.add_argument("--query-prefix", choices=["bge", "none"], default="bge", help="retrieval instruction in front of the question (ablation)")
 ap.add_argument("--questions", default="data/raw/data/questions/test.parquet")
 ap.add_argument("--run", default=None, help="name of the output file in runs/")
@@ -47,9 +49,16 @@ import torch  # noqa: E402
 
 model = SentenceTransformer(args.model, device="mps" if torch.backends.mps.is_available() else "cpu")
 enc = lambda texts: model.encode(texts, batch_size=32, normalize_embeddings=True, show_progress_bar=False)  # noqa: E731
+score = None
+if "rerank" in args.methods:
+    from sentence_transformers import CrossEncoder  # noqa: E402
+    ce = CrossEncoder(args.reranker, max_length=512, device="mps" if torch.backends.mps.is_available() else "cpu")
+    score = lambda pairs: [float(x) for x in ce.predict(pairs, batch_size=16, show_progress_bar=False)]  # noqa: E731
 r = Retriever(f"data/index/w{args.size}", enc, args.ef_search, exact="dense_exact" in args.methods,
-              query_prefix=QUERY_PREFIX if args.query_prefix == "bge" else "")
+              query_prefix=QUERY_PREFIX if args.query_prefix == "bge" else "", candidates=args.candidates, score=score)
 r.embed_query("warm up")
+if score:
+    score([("warm up", "warm up")])
 
 split_ids = set(json.load(open("data/split.json"))[args.split])
 qs = [q for q in load_questions(args.questions) if q["question_id"] in split_ids and q["expected_doc_ids"]]

@@ -59,3 +59,20 @@ def test_bootstrap_intervals():
     assert d == dlo == dhi == 1.0
     d, dlo, dhi = paired_diff_ci([1.0, 0.0] * 50, [0.0, 1.0] * 50)
     assert dlo < 0 < dhi                                        # no established difference
+
+
+def test_rerank_reorders_candidates_and_keeps_the_candidate_set(tmp_path):
+    root = _build(tmp_path)
+    q = "which sessions are finalized by the stream timebox metric"
+
+    def reverse_scorer(pairs):                                   # prefers the LAST candidate: proves the order comes from the scorer
+        return [float(i) for i in range(len(pairs))]
+    r = Retriever(root, _enc, ef_search=32, candidates=8, score=reverse_scorer)
+    cand, _ = r.run("hybrid_cand", q, 20)
+    rer, t = r.run("rerank", q, 20)
+    assert len(cand) == 8 and sorted(rer) == sorted(cand) and rer == list(reversed(cand))
+    assert {"retrieve", "fetch", "rerank"} <= set(t)
+    word_overlap = lambda pairs: [len(set(a.lower().split()) & set(b.lower().split())) for a, b in pairs]  # noqa: E731
+    r2 = Retriever(root, _enc, ef_search=32, candidates=8, score=word_overlap)
+    ids, _ = r2.run("rerank", q, 20)
+    assert dedupe_docs(r2.docs(ids))[0] in ("d2", "d2~v2".split("~")[0])
