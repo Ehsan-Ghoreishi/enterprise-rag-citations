@@ -23,7 +23,7 @@ import faiss  # noqa: E402,F401  imported first, same order as build_index.py (t
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from ragcite.data import base_id, load_questions  # noqa: E402
-from ragcite.metrics import dedupe_docs, summarize  # noqa: E402
+from ragcite.metrics import bootstrap_ci, dedupe_docs, paired_diff_ci, per_question_recall, summarize  # noqa: E402
 from ragcite.retrieval import Retriever  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -52,7 +52,7 @@ split_ids = set(json.load(open("data/split.json"))[args.split])
 qs = [q for q in load_questions(args.questions) if q["question_id"] in split_ids and q["expected_doc_ids"]]
 print(f"{len(qs)} {args.split} questions with gold documents, window {args.size} words")
 methods = args.methods.split(",")
-results, timings, saved = {}, {}, {}
+results, timings, saved, perq = {}, {}, {}, {}
 for m in methods:
     print(f"running {m} ...", flush=True)
     per, tm = [], {}
@@ -65,6 +65,7 @@ for m in methods:
         for k, v in t.items():
             tm.setdefault(k, []).append(v)
     results[m] = summarize(per)
+    perq[m] = per
     timings[m] = {k: {"p50_ms": statistics.median(v), "mean_ms": statistics.fmean(v)} for k, v in tm.items()}
 
 ks = ["recall@5", "recall@10", "recall@20", "recall@50", "precision@5"]
@@ -75,6 +76,15 @@ if "dense" in methods and "dense_exact" in methods:
     a = [len(set(saved['dense'][q]['chunks']) & set(saved['dense_exact'][q]['chunks'])) / max(1, len(saved['dense_exact'][q]['chunks']))
          for q in saved["dense"]]
     print(f"\nHNSW (M=32, efSearch={args.ef_search}) vs exact: overlap of the top 50 chunks = {statistics.fmean(a):.3f}")
+print("\nRecall@20 with 95% bootstrap interval over questions, and paired difference to the first method:")
+base = per_question_recall(perq[methods[0]], 20)
+for m in methods:
+    mean, lo, hi = bootstrap_ci(per_question_recall(perq[m], 20))
+    line = f"  {m:<12} {mean:.3f}  [{lo:.3f}, {hi:.3f}]"
+    if m != methods[0]:
+        d, dlo, dhi = paired_diff_ci(per_question_recall(perq[m], 20), base)
+        line += f"   minus {methods[0]}: {d:+.3f}  [{dlo:+.3f}, {dhi:+.3f}]"
+    print(line)
 print("\nRecall@20 by question type:")
 types = sorted(results[methods[0]], key=lambda t: (t != "ALL", t))
 print(f"{'type':<28}{'n':>4}" + "".join(f"{m:>13}" for m in methods))

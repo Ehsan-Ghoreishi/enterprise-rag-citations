@@ -7,7 +7,7 @@ import pyarrow.parquet as pq
 
 import faiss
 from ragcite.index import QUERY_PREFIX, build_chunk_db, build_hnsw, embed_db, load_embeddings
-from ragcite.metrics import dedupe_docs, precision_at_k, recall_at_k, summarize
+from ragcite.metrics import bootstrap_ci, dedupe_docs, paired_diff_ci, precision_at_k, recall_at_k, summarize
 from ragcite.retrieval import Retriever
 
 
@@ -50,3 +50,12 @@ def test_metrics():
     assert dedupe_docs(["x", "y", "x", "z", "y"]) == ["x", "y", "z"]
     s = summarize([{"type": "basic", "docs": ["a"], "gold": ["a"]}, {"type": "semantic", "docs": ["b"], "gold": ["a"]}], ks=(5,))
     assert s["ALL"]["recall@5"] == 0.5 and s["basic"]["recall@5"] == 1 and s["semantic"]["n"] == 1
+
+
+def test_bootstrap_intervals():
+    m, lo, hi = bootstrap_ci([1.0] * 50 + [0.0] * 50)
+    assert m == 0.5 and 0.38 < lo < 0.5 < hi < 0.62
+    d, dlo, dhi = paired_diff_ci([1.0] * 100, [0.0] * 100)
+    assert d == dlo == dhi == 1.0
+    d, dlo, dhi = paired_diff_ci([1.0, 0.0] * 50, [0.0, 1.0] * 50)
+    assert dlo < 0 < dhi                                        # no established difference
