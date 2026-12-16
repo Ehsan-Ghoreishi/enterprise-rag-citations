@@ -51,8 +51,10 @@ def pick_subset(ids: list[str], sources: list[str], gold: set[str], n_docs: int,
     Random (not BM25-selected) distractors on purpose: hard negatives chosen with one retriever would bias the comparison."""
     present_gold = gold & set(ids)
     by_source: dict[str, list[str]] = defaultdict(list)
+    seen: set[str] = set()
     for i, s in zip(ids, sources):
-        if i not in present_gold:
+        if i not in present_gold and i not in seen:     # duplicate doc_ids would make rng.sample pick one id twice
+            seen.add(i)
             by_source[s].append(i)
     quota = _largest_remainder(n_docs - len(present_gold), {s: len(v) for s, v in by_source.items()})
     rng = random.Random(seed)
@@ -61,25 +63,42 @@ def pick_subset(ids: list[str], sources: list[str], gold: set[str], n_docs: int,
         pool = sorted(by_source[s])
         keep.update(rng.sample(pool, quota[s]))
     info = {"gold_in_corpus": len(present_gold), "gold_missing": sorted(gold - present_gold),
-            "distractors_per_source": quota, "corpus_docs": len(ids), "subset_docs": len(keep)}
+            "distractors_per_source": quota, "corpus_rows": len(ids), "corpus_unique_ids": len(set(ids)), "subset_docs": len(keep)}
     return keep, info
 
 
-def write_subset(docs_path: str | Path, keep: set[str], out_path: str | Path, batch_size: int = 5000) -> int:
-    """Stream the big parquet file in batches and write only the kept documents."""
+def write_subset(docs_path: str | Path, keep: set[str], out_path: str | Path, batch_size: int = 5000) -> dict:
+    """Stream the big parquet file in batches and write only the kept documents, one row per doc_id.
+    Returns counts, including repeated doc_ids in the source (identical content or conflicting content)."""
     pf = pq.ParquetFile(docs_path)
     keep_arr = pa.array(sorted(keep))
-    n = 0
+    seen: dict[str, int] = {}
+    stats = {"written": 0, "identical_duplicates": 0, "conflicting_duplicates": 0, "conflicting_ids": []}
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     with pq.ParquetWriter(out_path, pf.schema_arrow) as w:
         for batch in pf.iter_batches(batch_size=batch_size):
             tbl = pa.Table.from_batches([batch])
-            mask = pc.is_in(tbl.column("doc_id"), value_set=keep_arr)
-            sub = tbl.filter(mask)
-            if sub.num_rows:
-                w.write_table(sub)
-                n += sub.num_rows
-    return n
+            sub = tbl.filter(pc.is_in(tbl.column("doc_id"), value_set=keep_arr))
+            if not sub.num_rows:
+                continue
+            ids = sub.column("doc_id").to_pylist()
+            contents = sub.column("content").to_pylist()
+            take = []
+            for k, (i, c) in enumerate(zip(ids, contents)):
+                h = hash(c)
+                if i in seen:
+                    if seen[i] == h:
+                        stats["identical_duplicates"] += 1
+                    else:
+                        stats["conflicting_duplicates"] += 1
+                        stats["conflicting_ids"].append(i)
+                    continue
+                seen[i] = h
+                take.append(k)
+            if take:
+                w.write_table(sub.take(take))
+                stats["written"] += len(take)
+    return stats
 
 
 def length_stats(path: str | Path) -> dict:
@@ -111,6 +130,10 @@ def make_split(questions: list[dict], n_dev: int, seed: int = 42) -> dict[str, l
         dev += ids[: quota[t]]
         test += ids[quota[t]:]
     return {"dev": sorted(dev), "test": sorted(test)}
+
+
+def no_gold_by_type(questions: list[dict]) -> dict[str, int]:
+    return dict(Counter(q["question_type"] for q in questions if not q["expected_doc_ids"]))
 
 
 def type_counts(questions: list[dict], ids: list[str]) -> dict[str, int]:
