@@ -3,13 +3,13 @@
 Question answering over a simulated company's internal data (Slack messages, Jira tickets, Confluence pages) where **every claim must carry a citation that code verifies** against the retrieved text.
 The project measures, not demos: which chunk size, retrieval strategy (keyword, semantic, hybrid) and reranking actually help, on a public benchmark, and what each costs in latency.
 
-**Status: stage 1 (data), no results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
+**Status: stage 2 (indexing), no results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
 
 ## Data
 [EnterpriseRAG-Bench](https://arxiv.org/pdf/2605.05253) (Hugging Face). The full corpus is about 500,000 documents; this project uses a subset sized for one laptop, built in stage 1.
 
 ## Planned pipeline
-chunking -> local embeddings -> Qdrant (HNSW) + BM25 -> hybrid fusion -> cross-encoder rerank -> Claude answer with citations -> citation check -> evaluation and latency.
+chunking -> local embeddings -> FAISS HNSW + SQLite BM25 -> hybrid fusion -> cross-encoder rerank -> Claude answer with citations -> citation check -> evaluation and latency.
 
 ## Setup
 ```bash
@@ -29,6 +29,15 @@ uv run python scripts/build_subset.py
 ```
 `data/` is git-ignored. If the official id is not found, `SJChen02/EnterpriseRAG-Bench` is a copy with the same files (`--repo`).
 The subset is about 10% of the corpus: retrieval here is easier than on the full benchmark, so scores are not comparable with the public leaderboard.
+
+## Stage 2: index (about 20 to 25 minutes of embedding per window size, resumable)
+```bash
+uv pip install -e ".[dev,ml]"
+uv run python scripts/benchmark_embedding.py --sizes 60,100,150      # speed and truncation check (already done, see docs/01-plan.md)
+nice uv run python scripts/build_index.py --size 100
+nice uv run python scripts/build_index.py --size 60
+nice uv run python scripts/build_index.py --size 150
+```
 
 ## Privacy and keys
 The API key is set in the shell only (`export ANTHROPIC_API_KEY=...`), never in files. The benchmark is simulated data; do not index real confidential documents with an external API.

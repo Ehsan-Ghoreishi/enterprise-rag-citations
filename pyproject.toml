@@ -8,13 +8,14 @@ requires-python = ">=3.11"
 dependencies = [
     "huggingface_hub>=0.24",
     "pyarrow>=15",
+    "numpy>=1.26",
     "pydantic>=2.7",
     "anthropic>=0.40",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-ml = ["sentence-transformers>=3"]
+ml = ["sentence-transformers>=3", "faiss-cpu>=1.8", "numpy>=1.26"]
 # heavy dependencies are added in the stage that needs them (embeddings, vector store, reranker, API)
 
 [build-system]
