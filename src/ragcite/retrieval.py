@@ -12,7 +12,8 @@ from .index import QUERY_PREFIX, bm25_search, build_exact, dense_search, load_em
 
 
 class Retriever:
-    def __init__(self, root: str | Path, encode: Callable[[list[str]], np.ndarray], ef_search: int = 64, exact: bool = True):
+    def __init__(self, root: str | Path, encode: Callable[[list[str]], np.ndarray], ef_search: int = 64, exact: bool = True,
+                 query_prefix: str = QUERY_PREFIX):
         import faiss
 
         root = Path(root)
@@ -22,9 +23,10 @@ class Retriever:
         self.base_ids = [r[0] for r in self.con.execute("SELECT base_id FROM chunks ORDER BY id")]
         self.encode = encode
         self.ef_search = ef_search
+        self.query_prefix = query_prefix
 
     def embed_query(self, question: str) -> np.ndarray:
-        return self.encode([QUERY_PREFIX + question])[0]
+        return self.encode([self.query_prefix + question])[0]
 
     def bm25(self, question: str, k: int) -> list[int]:
         return bm25_search(self.con, question, k)

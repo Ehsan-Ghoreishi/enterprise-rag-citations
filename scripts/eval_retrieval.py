@@ -23,6 +23,7 @@ import faiss  # noqa: E402,F401  imported first, same order as build_index.py (t
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from ragcite.data import base_id, load_questions  # noqa: E402
+from ragcite.index import QUERY_PREFIX  # noqa: E402
 from ragcite.metrics import bootstrap_ci, dedupe_docs, paired_diff_ci, per_question_recall, summarize  # noqa: E402
 from ragcite.retrieval import Retriever  # noqa: E402
 
@@ -34,6 +35,7 @@ ap.add_argument("--methods", default="bm25,dense,dense_exact,hybrid")
 ap.add_argument("--n-chunks", type=int, default=200, help="chunks retrieved per method")
 ap.add_argument("--ef-search", type=int, default=64)
 ap.add_argument("--model", default="BAAI/bge-small-en-v1.5")
+ap.add_argument("--query-prefix", choices=["bge", "none"], default="bge", help="retrieval instruction in front of the question (ablation)")
 ap.add_argument("--questions", default="data/raw/data/questions/test.parquet")
 ap.add_argument("--run", default=None, help="name of the output file in runs/")
 args = ap.parse_args()
@@ -45,7 +47,8 @@ import torch  # noqa: E402
 
 model = SentenceTransformer(args.model, device="mps" if torch.backends.mps.is_available() else "cpu")
 enc = lambda texts: model.encode(texts, batch_size=32, normalize_embeddings=True, show_progress_bar=False)  # noqa: E731
-r = Retriever(f"data/index/w{args.size}", enc, args.ef_search, exact="dense_exact" in args.methods)
+r = Retriever(f"data/index/w{args.size}", enc, args.ef_search, exact="dense_exact" in args.methods,
+              query_prefix=QUERY_PREFIX if args.query_prefix == "bge" else "")
 r.embed_query("warm up")
 
 split_ids = set(json.load(open("data/split.json"))[args.split])
