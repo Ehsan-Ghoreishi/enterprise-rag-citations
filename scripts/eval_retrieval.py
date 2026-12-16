@@ -8,15 +8,18 @@ import faulthandler
 
 faulthandler.enable()          # a hard crash (segfault) prints where it happened instead of dying silently
 
+import os
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")   # one query at a time: no parallelism to gain, no thread contention in latency numbers
+# (set through the environment: calling faiss.omp_set_num_threads here initializes libomp and torch then aborts with OMP Error #15)
+
 import argparse
 import json
 import statistics
 import sys
 from pathlib import Path
 
-import faiss  # noqa: E402,F401  must be imported before torch on macOS (two OpenMP runtimes otherwise crash the first search)
-
-faiss.omp_set_num_threads(1)   # one query at a time: no parallelism to gain, and no thread contention in the latency numbers
+import faiss  # noqa: E402,F401  imported first, same order as build_index.py (two OpenMP runtimes are loaded: faiss, then torch)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from ragcite.data import base_id, load_questions  # noqa: E402
