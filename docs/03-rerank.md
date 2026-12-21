@@ -19,15 +19,17 @@ Paired difference to `hybrid_cand`, 95% bootstrap interval over questions (`scri
 
 Runs: `runs/rerank_bge.json`, `runs/rerank_minilm.json` (not committed).
 
-## Decision: reranking is dropped from the default pipeline
+## Decision: no reranker in the default pipeline
 
-- Neither reranker has a Recall@5 interval above 0. The registered criterion for keeping is not met.
-- MiniLM has no effect at any cutoff.
-- bge points in the positive direction at every cutoff (R@10 interval [-0.004, +0.075] is close to excluding 0), but the data do not establish a gain. On `semantic` it moved Recall@20 from 0.658 to 0.684 (38 questions, descriptive only).
-- The cost is not small: the median retrieval is about 163 ms, reranking adds 569 ms on this laptop (about 4 times the latency). "Within noise and cheap" is not satisfied.
-- Same pattern as hybrid versus BM25: a small positive point estimate that the 141 dev questions cannot separate from zero.
+I registered the rule before running anything: a reranker stays only if it improves Recall@5 over the plain hybrid candidates with a confidence interval that excludes zero, or if the gain is within noise and the cost is trivial. Neither reranker meets that.
 
-The code stays (`Retriever.rerank`, `--reranker`). The generator will use the top 5 chunks of `hybrid_cand`. A larger question set or the answer-level metric could change the verdict; the test split is not used to revisit this.
+MiniLM does nothing measurable. Its differences sit around zero at every cutoff and are slightly negative at 5 and 10.
+
+bge-reranker-base is more interesting. Its point estimate is positive at every cutoff, and at Recall@10 the interval (-0.004 to +0.075) just touches zero. That is a hint, not a result. With 141 dev questions, a gain of two or three points is smaller than the noise. On the semantic questions, the weakest group, Recall@20 went from 0.658 to 0.684, but that is 38 questions and I treat it as a note, not evidence.
+
+The price is the deciding factor. Retrieval takes about 163 ms at the median; bge adds about 569 ms on this laptop, so each query takes roughly four times as long for a gain I cannot demonstrate. That is not "cheap".
+
+So the generator will read the top 5 chunks of the hybrid candidates. The reranking code and the `--reranker` flag stay in the repository, so the experiment can be repeated. If the answer-level metrics later show that retrieval order matters, I can revisit it on dev. I will not use the test split to reopen this decision.
 
 ## Limits
 
