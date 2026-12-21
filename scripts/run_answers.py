@@ -23,7 +23,7 @@ from pathlib import Path
 import faiss  # noqa: E402,F401
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from ragcite.answer import DEFAULT_MODEL, generate  # noqa: E402
+from ragcite.answer import ABSTAIN_TEXT, DEFAULT_MODEL, generate  # noqa: E402
 from ragcite.data import load_questions  # noqa: E402
 from ragcite.index import QUERY_PREFIX  # noqa: E402
 from ragcite.retrieval import Retriever  # noqa: E402
@@ -37,6 +37,8 @@ ap.add_argument("--k", type=int, default=5, help="chunks given to the model")
 ap.add_argument("--limit", type=int, default=None)
 ap.add_argument("--workers", type=int, default=4)
 ap.add_argument("--model", default=DEFAULT_MODEL)
+ap.add_argument("--prompt", default="answer_v1.txt", help="file in prompts/")
+ap.add_argument("--abstain-text", action="store_true", help="show a fixed sentence when the system abstains (stored in the field shown)")
 ap.add_argument("--questions", default="data/raw/data/questions/test.parquet")
 args = ap.parse_args()
 if args.split == "test" and not args.allow_test:
@@ -82,12 +84,14 @@ fh = out.open("a")
 
 def work(job):
     q, passages, docs = job
-    o = generate(q["question"], passages, client, model=args.model, docs=docs)
+    o = generate(q["question"], passages, client, model=args.model, docs=docs, prompt=args.prompt)
     row = {"question_id": q["question_id"], "type": q["question_type"], "question": q["question"], "passages": passages, "docs": docs,
            "error": o.error, "usage": o.usage, "attempts": o.attempts, "raw_claims": o.raw_claims,
            "n_dropped": sum(1 for i in o.dropped if i >= 0), "supported": o.supported,
-           "answered": bool(o.answer and o.answer.answered), "answer": o.answer.answer if o.answer else "",
+           "answered": bool(o.answer and o.answer.answered), "answer": o.answer.answer if o.answer else "", "prompt": args.prompt, "k": args.k,
            "claims": [c.model_dump() for c in o.answer.claims] if o.answer else []}
+    if args.abstain_text:
+        row["shown"] = row["answer"] if row["answered"] else ABSTAIN_TEXT
     with lock:
         fh.write(json.dumps(row, ensure_ascii=False) + "\n")
         fh.flush()

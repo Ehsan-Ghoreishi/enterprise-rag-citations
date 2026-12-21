@@ -16,6 +16,7 @@ from ragcite.judge import facts_list  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--run", required=True)
+ap.add_argument("--tag", default="")
 ap.add_argument("--show", default=None, help="question type to print in detail")
 ap.add_argument("--category", default=None, help="with --show: only this category")
 ap.add_argument("--max", type=int, default=4)
@@ -23,7 +24,7 @@ ap.add_argument("--questions", default="data/raw/data/questions/test.parquet")
 args = ap.parse_args()
 
 gold = {q["question_id"]: q for q in load_questions(args.questions)}
-rows = [json.loads(l) for l in open(Path("runs") / f"judged_{args.run}.jsonl")]
+rows = [json.loads(l) for l in open(Path("runs") / f"judged_{args.run}{args.tag}.jsonl")]
 
 
 def category(r) -> str:

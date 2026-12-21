@@ -9,7 +9,9 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-PROMPT = Path(__file__).resolve().parents[2] / "prompts" / "answer_v1.txt"
+PROMPT_DIR = Path(__file__).resolve().parents[2] / "prompts"
+PROMPT = PROMPT_DIR / "answer_v1.txt"   # default; scripts can pass another file name
+ABSTAIN_TEXT = "The retrieved documents do not contain enough information to answer this question."
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
 
@@ -80,10 +82,10 @@ class Outcome:
 
 
 def generate(question: str, passages: dict[str, str], client, model: str = DEFAULT_MODEL, retries: int = 1,
-             docs: dict[str, str] | None = None) -> Outcome:
+             docs: dict[str, str] | None = None, prompt: str = "answer_v1.txt") -> Outcome:
     from anthropic import transform_schema
 
-    system = PROMPT.read_text()
+    system = (PROMPT_DIR / prompt).read_text()
     messages = build_messages(question, passages, docs)
     schema = transform_schema(Answer)
     usage = {"input_tokens": 0, "output_tokens": 0}

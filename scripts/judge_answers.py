@@ -17,6 +17,7 @@ from ragcite.judge import DEFAULT_MODEL, completeness, facts_list, judge, score 
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--run", required=True)
+ap.add_argument("--tag", default="", help="suffix for the output file (e.g. a second judging pass)")
 ap.add_argument("--workers", type=int, default=4)
 ap.add_argument("--model", default=DEFAULT_MODEL)
 ap.add_argument("--questions", default="data/raw/data/questions/test.parquet")
@@ -43,7 +44,7 @@ def work(r):
     r["judge_error"], r["correct"], r["completeness"], r["score"], r["reasoning"] = None, False, 0.0, 0.0, ""
     if r["error"]:
         return r
-    j = judge(r["question"], g["gold_answer"], facts, r["answer"] if r["answered"] else "", client, model=args.model)
+    j = judge(r["question"], g["gold_answer"], facts, r["shown"] if "shown" in r else (r["answer"] if r["answered"] else ""), client, model=args.model)
     with lock:
         for k in jusage:
             jusage[k] += j.usage.get(k, 0)
@@ -56,7 +57,7 @@ def work(r):
 
 with ThreadPoolExecutor(args.workers) as ex:
     judged = list(ex.map(work, rows))
-out = Path("runs") / f"judged_{args.run}.jsonl"
+out = Path("runs") / f"judged_{args.run}{args.tag}.jsonl"
 out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in judged))
 s = summarize_answers(judged)
 print(f"\n{s['n']} answers, {s['n_scored']} scored, {s['n_errors']} errors")
