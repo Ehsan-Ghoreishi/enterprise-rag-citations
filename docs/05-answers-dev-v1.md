@@ -32,7 +32,7 @@ The citation mechanism works: 99.6% of claims quoted their passage verbatim with
 
 - A gold document was among the 5 passages for 112 of 141 questions. When it was not, the mean score was exactly 0.000 (29 questions). When it was, 0.473.
 - 57 of the 141 answers are abstentions, 29 of them although a gold document was in the context.
-- I read four project-related cases. Pattern: these are multi-part questions; the model answers part of it, says the rest is not in the passages, and the judge marks it wrong. In two cases all 5 passages came from the same one or two documents, so a second gold document was never shown.
+- I read four project-related cases. Pattern: these are multi-part questions; the model answers part of it, says the rest is not in the passages, and the judge marks it wrong. In one case all 5 passages came from a single document, so the second gold document was never shown.
 - For conflicting-information questions the model said it could not name an authoritative policy; the reference gives a concrete answer (follow the standard, allow the ADR exception).
 
 ## Two things in the measurement
