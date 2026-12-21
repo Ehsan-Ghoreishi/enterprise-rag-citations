@@ -3,7 +3,7 @@
 Question answering over a simulated company's internal data (Slack messages, Jira tickets, Confluence pages) where **every claim must carry a citation that code verifies** against the retrieved text.
 The project measures, not demos: which chunk size, retrieval strategy (keyword, semantic, hybrid) and reranking actually help, on a public benchmark, and what each costs in latency.
 
-**Status: stage 4 (reranking), retrieval results on dev are in [docs/02-retrieval-dev.md](docs/02-retrieval-dev.md); no test-split results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
+**Status: retrieval and reranking decided on dev ([docs/02](docs/02-retrieval-dev.md), [docs/03](docs/03-rerank.md)); answer module with citation checker written, not yet run against the API; no test-split results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
 
 ## Data
 [EnterpriseRAG-Bench](https://arxiv.org/pdf/2605.05253) (Hugging Face). The full corpus is about 500,000 documents; this project uses a subset sized for one laptop, built in stage 1.
@@ -46,13 +46,9 @@ uv run python scripts/eval_retrieval.py --size 100 --split dev
 Methods: BM25, dense (HNSW), dense exact, hybrid (reciprocal rank fusion). Metrics at document level: Recall@5/10/20/50, Precision@5, by question type, plus latency per stage.
 
 ## Where we stopped / next
-1. Run the reranker comparison on dev (command below), record the result and the keep/drop decision in docs/02.
-2. Stage 5: answer generation with enforced citations (JSON answer + document id + verbatim quote, checked in code), judged with the dataset's correctness and completeness definitions.
+1. Done: reranking compared on dev, dropped (not significant, 4x latency), see docs/03.
+2. Stage 5: answer generation with enforced citations. `src/ragcite/answer.py` and its offline tests exist; next are the judge (correctness and completeness against the gold facts) and a run on dev.
 3. Stage 6: latency breakdown (BM25 is about 95% of the retrieval time), local API, error analysis, one run on the test split.
-```bash
-uv run python scripts/eval_retrieval.py --size 100 --split dev --methods hybrid_cand,rerank --ef-search 512 --run rerank_bge
-uv run python scripts/eval_retrieval.py --size 100 --split dev --methods hybrid_cand,rerank --ef-search 512 --reranker cross-encoder/ms-marco-MiniLM-L-6-v2 --run rerank_minilm
-```
 
 ## Privacy and keys
 The API key is set in the shell only (`export ANTHROPIC_API_KEY=...`), never in files. The benchmark is simulated data; do not index real confidential documents with an external API.
