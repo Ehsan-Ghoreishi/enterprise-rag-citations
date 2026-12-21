@@ -60,6 +60,8 @@ with ThreadPoolExecutor(args.workers) as ex:
 out = Path("runs") / f"judged_{args.run}{args.tag}.jsonl"
 out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in judged))
 s = summarize_answers(judged)
+if not s["n_scored"]:
+    sys.exit(f"nothing scored: {s['n_errors']} errors, e.g. {next((r.get('error') or r.get('judge_error') for r in judged if r.get('error') or r.get('judge_error')), '')}")
 print(f"\n{s['n']} answers, {s['n_scored']} scored, {s['n_errors']} errors")
 if s.get("overall_ci"):
     m, lo, hi = s["overall_ci"]

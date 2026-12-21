@@ -48,7 +48,12 @@ if not os.environ.get("ANTHROPIC_API_KEY"):
 
 out = Path("runs") / f"answers_{args.run}.jsonl"
 out.parent.mkdir(exist_ok=True)
-done = {json.loads(l)["question_id"] for l in out.open()} if out.exists() else set()
+prev = [json.loads(l) for l in out.open()] if out.exists() else []
+good = [r for r in prev if not r.get("error")]
+if len(good) != len(prev):      # rows that ended in an API error are redone, not skipped
+    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in good))
+    print(f"{len(prev) - len(good)} earlier rows with errors removed; they will be generated again")
+done = {r["question_id"] for r in good}
 
 split_ids = set(json.load(open("data/split.json"))[args.split])
 qs = [q for q in load_questions(args.questions) if q["question_id"] in split_ids and q["question_id"] not in done]
@@ -79,12 +84,20 @@ import anthropic  # noqa: E402
 
 client = anthropic.Anthropic()
 lock = threading.Lock()
+abort = threading.Event()
 fh = out.open("a")
 
 
 def work(job):
     q, passages, docs = job
+    if abort.is_set():
+        return
     o = generate(q["question"], passages, client, model=args.model, docs=docs, prompt=args.prompt)
+    if o.error and ("credit balance" in o.error or "authentication" in o.error.lower() or "invalid x-api-key" in o.error.lower()):
+        if not abort.is_set():
+            print(f"STOP: {o.error[:200]}", flush=True)
+        abort.set()
+        return
     row = {"question_id": q["question_id"], "type": q["question_type"], "question": q["question"], "passages": passages, "docs": docs,
            "error": o.error, "usage": o.usage, "attempts": o.attempts, "raw_claims": o.raw_claims,
            "n_dropped": sum(1 for i in o.dropped if i >= 0), "supported": o.supported,

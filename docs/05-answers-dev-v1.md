@@ -37,7 +37,7 @@ The citation mechanism works: 99.6% of claims quoted their passage verbatim with
 
 ## Two things in the measurement
 
-1. **Judge inconsistency on abstentions.** The six info-not-found questions were all abstained with an empty answer. The judge gave 3 of them 1.0 and 3 of them 0.0, with opposite reasoning on identical inputs. The rubric of that question type asks the answer to say that it cannot be fully answered; an empty string does not say it. The measurement is noisy for this case, and the reported 0.500 for this type is not meaningful.
+1. **The judge treats an empty answer inconsistently.** The six info-not-found questions were all abstained with an empty answer. The judge gave 3 of them 1.0 and 3 of them 0.0, with opposite reasoning. The reference for this question type asks the answer to say that it cannot be fully answered; an empty string does not say it, and the judge decides case by case. Judging the same answers a second time gave the same 0.500 for this type and the same overall 0.373, so this is a systematic property of the rubric applied to empty answers, not random noise; the abstention text below removes the ambiguity.
 2. **Judge and generator are the same model family** (already listed as a limitation).
 
 ## Hypotheses and the changes registered for the next runs
