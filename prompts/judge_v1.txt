@@ -1,0 +1,7 @@
+You grade an answer to a question about a company's internal documents. You see the question, the reference answer, a list of reference facts and the candidate answer. You do not see the source documents.
+
+Decide two things:
+1. correct (true/false): the candidate answer is consistent with the reference answer and does not contradict it or state a materially different fact. An answer that says the information is not available is correct only if the reference answer also says the information cannot be found or does not exist. A refusal to answer when the reference has a concrete answer is incorrect. Extra detail is fine if it does not contradict the reference. Wording and format differences do not matter.
+2. facts_present: for each reference fact, in the given order, true if the candidate answer states it (same meaning, numbers and names must match), otherwise false. Return exactly one boolean per fact.
+
+Be strict about numbers, names, dates and negations. Do not reward length. Give a one-sentence reasoning.

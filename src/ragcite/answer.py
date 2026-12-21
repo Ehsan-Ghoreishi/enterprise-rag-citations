@@ -59,10 +59,12 @@ def check_claims(ans: Answer, passages: dict[str, str]) -> dict[int, str]:
     return bad
 
 
-def build_messages(question: str, passages: dict[str, str], labels: dict[str, str] | None = None) -> list[dict]:
+def build_messages(question: str, passages: dict[str, str], docs: dict[str, str] | None = None) -> list[dict]:
+    """Passages are shown as <passage id="S1" doc="..."> (the doc id is context only; quotes are checked against the text)."""
     parts = []
     for k, t in passages.items():
-        parts.append(f"<passage id=\"{k}\">\n{t}\n</passage>")
+        d = f" doc=\"{docs[k]}\"" if docs and k in docs else ""
+        parts.append(f"<passage id=\"{k}\"{d}>\n{t}\n</passage>")
     return [{"role": "user", "content": "\n\n".join(parts) + f"\n\nQuestion: {question}"}]
 
 
@@ -74,13 +76,15 @@ class Outcome:
     attempts: int = 1
     dropped: dict = field(default_factory=dict)
     supported: bool = False   # answered with >=1 valid claim, or abstained
+    raw_claims: int = 0       # claims in the final attempt, before invalid ones were dropped
 
 
-def generate(question: str, passages: dict[str, str], client, model: str = DEFAULT_MODEL, retries: int = 1) -> Outcome:
+def generate(question: str, passages: dict[str, str], client, model: str = DEFAULT_MODEL, retries: int = 1,
+             docs: dict[str, str] | None = None) -> Outcome:
     from anthropic import transform_schema
 
     system = PROMPT.read_text()
-    messages = build_messages(question, passages)
+    messages = build_messages(question, passages, docs)
     schema = transform_schema(Answer)
     usage = {"input_tokens": 0, "output_tokens": 0}
     for attempt in range(1, retries + 2):
@@ -117,10 +121,11 @@ def generate(question: str, passages: dict[str, str], client, model: str = DEFAU
                                     "\nReturn the complete JSON again. Copy quotes exactly from the cited passage; "
                                     "if the passages do not support the statement, remove it or set answered=false."}]
             continue
+        raw = len(ans.claims)
         if bad:
             ans = ans.model_copy(update={"claims": [c for i, c in enumerate(ans.claims) if i not in bad]})
             if not ans.claims:
                 ans = Answer(answered=False, answer="", claims=[])
         supported = (not ans.answered) or bool(ans.claims)
-        return Outcome(answer=ans, usage=usage, attempts=attempt, dropped=bad, supported=supported)
+        return Outcome(answer=ans, usage=usage, attempts=attempt, dropped=bad, supported=supported, raw_claims=raw)
     raise AssertionError("unreachable")
