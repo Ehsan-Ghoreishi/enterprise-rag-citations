@@ -14,7 +14,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27"]
+api = ["fastapi>=0.110", "uvicorn>=0.29"]
 ml = ["sentence-transformers>=3", "faiss-cpu>=1.8", "numpy>=1.26"]
 # heavy dependencies are added in the stage that needs them (embeddings, vector store, reranker, API)
 

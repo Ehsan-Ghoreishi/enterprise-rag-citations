@@ -48,7 +48,16 @@ Methods: BM25, dense (HNSW), dense exact, hybrid (reciprocal rank fusion). Metri
 ## Where we stopped / next
 1. Done: reranking compared on dev, dropped (not significant, 4x latency), see docs/03.
 2. Done: Stage 5 on dev. v1 0.373, v2 prompt with abstention sentence 0.407, v2 with 10 chunks 0.499 (overall = mean(correct x completeness), our Claude judge, 10% of the corpus: not comparable with the leaderboard). Citation validity 0.996. See docs/04 to docs/06.
-3. Stage 6 (next): latency breakdown (BM25 is about 95% of the retrieval time), local API, error analysis, one run on the test split.
+3. Stage 6 (in progress): latency profiled and BM25 pruning rejected (docs/07, docs/08); local API written (`scripts/serve.py`, `scripts/bench_api.py`), end-to-end benchmark pending. Then: error analysis and the single test-split run.
+
+## Local API
+```bash
+uv pip install -e ".[dev,ml,api]"
+export ANTHROPIC_API_KEY=...
+uv run python scripts/serve.py      # 127.0.0.1:8000, no authentication
+curl -s localhost:8000/ask -H 'content-type: application/json' -d '{"question": "..."}'
+```
+The response has the answer, citations (claim, passage label, document id, verbatim quote), dropped-citation count and per-stage timings.
 
 ## Privacy and keys
 The API key is set in the shell only (`export ANTHROPIC_API_KEY=...`), never in files. The benchmark is simulated data; do not index real confidential documents with an external API.

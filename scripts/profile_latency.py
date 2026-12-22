@@ -32,6 +32,7 @@ ap.add_argument("--k", type=int, default=10)
 ap.add_argument("--depth", type=int, default=200)
 ap.add_argument("--repeat", type=int, default=2, help="rounds over the dev questions (round 2 has warm caches; both are reported)")
 ap.add_argument("--prune", type=float, default=None, help="BM25 term pruning: drop terms in more than this share of chunks")
+ap.add_argument("--tune-sqlite", action="store_true", help="PRAGMA mmap_size and cache_size (quality-neutral)")
 ap.add_argument("--questions", default="data/raw/data/questions/test.parquet")
 ap.add_argument("--run", default="latency")
 args = ap.parse_args()
@@ -44,6 +45,9 @@ enc = lambda texts: model.encode(texts, batch_size=32, normalize_embeddings=True
 r = Retriever(f"data/index/w{args.size}", enc, 512, exact=False, query_prefix=QUERY_PREFIX, candidates=50)
 for w in ("warm up", "latency check of the first query"):
     r.embed_query(w)
+if args.tune_sqlite:
+    r.con.execute("PRAGMA mmap_size=8589934592")
+    r.con.execute("PRAGMA cache_size=-2000000")
 n_chunks = len(r.base_ids)
 split_ids = set(json.load(open("data/split.json"))["dev"])
 texts = [q["question"] for q in load_questions(args.questions) if q["question_id"] in split_ids]

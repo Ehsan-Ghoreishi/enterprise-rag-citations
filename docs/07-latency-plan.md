@@ -25,3 +25,6 @@ Pruning is adopted only if the lower end of the paired difference interval in th
 
 ## Limits
 141 questions only resolve differences of a few points. A pruned query changes which chunks rank first, not just speed; the answer-level effect is not measured unless the retrieval check shows a visible change.
+
+## Addendum, written after the first measurements and before the next one
+BM25 pruning failed the rule above (see 08). One quality-neutral option is left: SQLite memory settings (`PRAGMA mmap_size`, `PRAGMA cache_size`), measured with `profile_latency.py --tune-sqlite`. It changes no result, only time; adopted if p50 BM25 drops by at least 20%.
