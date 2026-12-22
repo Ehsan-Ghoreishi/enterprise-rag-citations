@@ -67,3 +67,27 @@ def test_validation_and_health(monkeypatch):
     assert c.get("/health").json() == {"status": "ok"}
     assert c.post("/ask", json={"question": "x"}).status_code == 422
     assert c.post("/ask", json={}).status_code == 422
+
+
+def test_concurrent_requests_do_not_overlap_in_retrieval(monkeypatch):
+    import threading
+    import time
+
+    state = {"inside": 0, "max": 0}
+
+    class Slow(FakeRetriever):
+        def embed_query(self, q):
+            state["inside"] += 1
+            state["max"] = max(state["max"], state["inside"])
+            time.sleep(0.02)
+            state["inside"] -= 1
+            return super().embed_query(q)
+
+    monkeypatch.setattr("ragcite.pipeline.bm25_search", lambda con, q, k: [0, 2][:k])
+    payload = {"answered": False, "answer": "", "claims": []}
+    p = Pipeline(Slow(), FakeClient(payload), Settings(k=3, depth=3))
+    out = []
+    threads = [threading.Thread(target=lambda: out.append(p.ask("What is the refund window?"))) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert len(out) == 6 and all(o["ok"] for o in out) and state["max"] == 1

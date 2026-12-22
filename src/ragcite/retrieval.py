@@ -18,7 +18,7 @@ class Retriever:
         import faiss
 
         root = Path(root)
-        self.con = sqlite3.connect(root / "chunks.sqlite")
+        self.con = sqlite3.connect(root / "chunks.sqlite", check_same_thread=False)   # a server calls it from worker threads; Pipeline serializes the calls
         self.hnsw = faiss.read_index(str(root / "hnsw.faiss"))
         self.exact = build_exact(load_embeddings(root / "emb")) if exact else None
         self.base_ids = [r[0] for r in self.con.execute("SELECT base_id FROM chunks ORDER BY id")]
