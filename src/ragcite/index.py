@@ -66,8 +66,36 @@ def fts_query(question: str) -> str:
     return " OR ".join(f'"{t}"' for t in toks)
 
 
-def bm25_search(con: sqlite3.Connection, question: str, k: int = 50) -> list[int]:
-    q = fts_query(question)
+def query_terms(question: str) -> list[str]:
+    toks: list[str] = []
+    for t in _WORD.findall(question.lower()):
+        if len(t) > 1 and t not in _STOP and t not in toks:
+            toks.append(t)
+    return toks
+
+
+def term_df(con: sqlite3.Connection, term: str, cache: dict[str, int]) -> int:
+    """Number of chunks matching one (stemmed) term; cached, because the same common words come back in every question."""
+    if term not in cache:
+        cache[term] = con.execute("SELECT COUNT(*) FROM fts WHERE fts MATCH ?", (f'"{term}"',)).fetchone()[0]
+    return cache[term]
+
+
+def pruned_query(con: sqlite3.Connection, question: str, n_chunks: int, max_df_frac: float, cache: dict[str, int],
+                 min_terms: int = 3) -> str:
+    """FTS5 OR query without the terms that occur in more than max_df_frac of all chunks (they cost the most to rank and carry
+    little weight in BM25); at least min_terms terms are kept (the rarest ones)."""
+    toks = query_terms(question)
+    dfs = {t: term_df(con, t, cache) for t in toks}
+    keep = [t for t in toks if dfs[t] <= max_df_frac * n_chunks]
+    if len(keep) < min_terms:
+        keep = sorted(toks, key=lambda t: dfs[t])[:min_terms]
+        keep = [t for t in toks if t in keep]
+    return " OR ".join(f'"{t}"' for t in keep)
+
+
+def bm25_search(con: sqlite3.Connection, question: str, k: int = 50, query: str | None = None) -> list[int]:
+    q = fts_query(question) if query is None else query
     if not q:
         return []
     return [r[0] for r in con.execute("SELECT rowid FROM fts WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?", (q, k))]

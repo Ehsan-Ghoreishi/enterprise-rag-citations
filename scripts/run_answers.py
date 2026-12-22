@@ -17,6 +17,7 @@ import argparse
 import json
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -34,6 +35,7 @@ ap.add_argument("--size", type=int, default=100)
 ap.add_argument("--split", choices=["dev", "test"], default="dev")
 ap.add_argument("--allow-test", action="store_true")
 ap.add_argument("--k", type=int, default=5, help="chunks given to the model")
+ap.add_argument("--depth", type=int, default=200, help="chunks per retriever list before fusion (the first dev runs used --depth equal to K by mistake)")
 ap.add_argument("--limit", type=int, default=None)
 ap.add_argument("--workers", type=int, default=4)
 ap.add_argument("--model", default=DEFAULT_MODEL)
@@ -73,7 +75,7 @@ r.embed_query("warm up")
 
 jobs = []
 for q in qs:
-    ids, _ = r.run("hybrid_cand", q["question"], args.k)
+    ids, _ = r.run("hybrid_cand", q["question"], args.depth)
     ids = ids[: args.k]
     texts = r.texts(ids)
     labels = {f"S{i + 1}": c for i, c in enumerate(ids)}
@@ -92,6 +94,7 @@ def work(job):
     q, passages, docs = job
     if abort.is_set():
         return
+    t_gen = time.perf_counter()
     o = generate(q["question"], passages, client, model=args.model, docs=docs, prompt=args.prompt)
     if o.error and ("credit balance" in o.error or "authentication" in o.error.lower() or "invalid x-api-key" in o.error.lower()):
         if not abort.is_set():
@@ -101,7 +104,7 @@ def work(job):
     row = {"question_id": q["question_id"], "type": q["question_type"], "question": q["question"], "passages": passages, "docs": docs,
            "error": o.error, "usage": o.usage, "attempts": o.attempts, "raw_claims": o.raw_claims,
            "n_dropped": sum(1 for i in o.dropped if i >= 0), "supported": o.supported,
-           "answered": bool(o.answer and o.answer.answered), "answer": o.answer.answer if o.answer else "", "prompt": args.prompt, "k": args.k,
+           "answered": bool(o.answer and o.answer.answered), "answer": o.answer.answer if o.answer else "", "gen_seconds": round(time.perf_counter() - t_gen, 2), "prompt": args.prompt, "k": args.k, "depth": args.depth,
            "claims": [c.model_dump() for c in o.answer.claims] if o.answer else []}
     if args.abstain_text:
         row["shown"] = row["answer"] if row["answered"] else ABSTAIN_TEXT

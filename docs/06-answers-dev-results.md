@@ -30,3 +30,7 @@ Judge repeatability: judging the v1 answers a second time gave identical verdict
 Final configuration for the one test run: hybrid candidates, window 100, efSearch 512, no reranker, **top 10 chunks**, prompt `answer_v2.txt`, fixed abstention sentence, `claude-sonnet-5-5` for generation and judge. The prompt choice is made on cost-neutral grounds (v2 is not measurably better than v1 but is not worse and matches the abstention behaviour); K=10 is chosen on the measured gain.
 
 Not explored: K above 10, retrieving several chunks per document, a different generator model. Three answer configurations (and several retrieval choices before them) have now been compared on the same dev questions, so the dev numbers are slightly optimistic as an estimate of test performance. The test split has not been used.
+
+## Correction found afterwards: retrieval depth in these three runs
+
+`scripts/run_answers.py` called the hybrid retriever with the number of chunks given to the model (5 or 10) as the list depth, so BM25 and dense each contributed only their top 5 or 10 chunks to the fusion. The retrieval evaluation in docs/02 and 03 used lists 200 deep. The three runs above therefore used a shallower fusion than the one that was evaluated. The script now has `--depth` (default 200). How much this changes the context is measured in [07-latency-plan.md](07-latency-plan.md) (variant `full_d10` against `full_d200`); if the effect is not negligible, the dev run with K=10 is repeated with depth 200 and both are reported.

@@ -64,3 +64,20 @@ def test_rrf():
     assert rrf([[1, 2, 3], [3, 2, 9]], k=60)[:2] == [3, 2]            # 1/63+1/61 (3rd and 1st) beats 1/62+1/62 (2nd and 2nd)
     assert rrf([[5, 6]], k=60, top=1) == [5]
     assert rrf([[1], [1]]) == [1]
+
+
+def test_pruned_query_drops_common_terms_and_keeps_minimum(tmp_path):
+    from ragcite.index import pruned_query
+
+    n = build_chunk_db(_docs(tmp_path), 50, tmp_path / "c.sqlite")
+    con = sqlite3.connect(tmp_path / "c.sqlite")
+    cache: dict[str, int] = {}
+    pruned_query(con, "multipart upload limit filler other", n, 1.0, cache)
+    assert cache["other"] > cache["multipart"] >= 1               # 'other' fills many chunks, 'multipart' one
+    frac = (cache["other"] + cache["multipart"]) / 2 / n
+    q = pruned_query(con, "multipart upload limit filler other", n, frac, cache)
+    assert '"multipart"' in q and '"other"' not in q
+    few = pruned_query(con, "filler other", n, 0.0, cache, min_terms=1)
+    assert few.count("OR") == 0 and few                           # never empty: the rarest term is kept
+    hits = bm25_search(con, "x", 5, query=q)
+    assert hits and con.execute("SELECT doc_id FROM chunks WHERE id=?", (hits[0],)).fetchone()[0] == "d1"
