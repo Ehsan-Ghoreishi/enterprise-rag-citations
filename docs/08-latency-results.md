@@ -32,3 +32,25 @@ Recall of gold documents inside the top 10 fused chunks (the generator's context
 
 ## Limits
 One machine, one index size. FTS5 ranks every matching chunk of an OR query; a dedicated search engine or a precomputed BM25 index would change this picture, which this project did not test. The 300 timings come from 150 distinct queries.
+
+## End-to-end through the local API (`serve.py` + `bench_api.py`, 150 dev questions, one request at a time)
+
+| stage | p50 ms | p95 | p99 |
+|---|---|---|---|
+| query embedding | 52 | 81 | 168 |
+| HNSW | 3 | 13 | 18 |
+| BM25 | 164 | 278 | 333 |
+| fusion + fetch | 1 | 3 | 3 |
+| generation (API round trip, 10 passages) | 4,872 | 12,334 | 20,228 |
+| **total (server)** | **5,046** | **12,628** | **20,530** |
+| client round trip | 5,050 | 12,634 | 20,534 |
+
+150 requests, no errors. Mean 4,846 input and 823 output tokens per query, $0.0179 per query (generation only). 87% of the questions were answered, close to the dev run (0.86).
+
+- **Generation is the latency.** At p50 it is 97% of the total, at p99 almost 99%. Retrieval (about 220 ms at p50 here) is a small share, so the BM25 trade-off in the section above matters little for the user-visible time in this setup. The tail (p99 about 20 s) comes from long answers (up to many claims) and API variance, not from retrieval.
+- The query embedding is slower inside the server (52 ms p50) than in the profiling script (11 ms). I did not investigate the cause (the server runs the model from worker threads); it does not change any conclusion.
+- The SQLite memory settings from the addendum in 07 were not measured: with generation at 97% of the end-to-end time, a gain of tens of milliseconds in BM25 would not be visible, and the pruning result already shows that BM25 time cannot be cut without losing recall.
+- Cost for planning: generation about $0.018 per question, judge about $0.004; the single test run on 350 questions is about $8.
+- Requests were sent sequentially; throughput under concurrent load was not measured. Retrieval is serialized by a lock, generation is not.
+
+Things that would reduce end-to-end latency (not done, only noted): streaming the answer, fewer or shorter passages (K was chosen for quality, docs/06), a smaller or faster generator model (quality not measured).

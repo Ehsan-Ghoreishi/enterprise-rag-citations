@@ -48,7 +48,8 @@ Methods: BM25, dense (HNSW), dense exact, hybrid (reciprocal rank fusion). Metri
 ## Where we stopped / next
 1. Done: reranking compared on dev, dropped (not significant, 4x latency), see docs/03.
 2. Done: Stage 5 on dev. v1 0.373, v2 prompt with abstention sentence 0.407, v2 with 10 chunks 0.499 (overall = mean(correct x completeness), our Claude judge, 10% of the corpus: not comparable with the leaderboard). Citation validity 0.996. See docs/04 to docs/06.
-3. Stage 6 (in progress): latency profiled and BM25 pruning rejected (docs/07, docs/08); local API written (`scripts/serve.py`, `scripts/bench_api.py`), end-to-end benchmark pending. Then: error analysis and the single test-split run.
+3. Done: Stage 6. Retrieval p50 about 160 ms (BM25 is 92% of it); BM25 pruning rejected (recall loss); end-to-end through the local API p50 5.0 s, p95 12.6 s, p99 20.5 s, generation is 97% of it, $0.018 per query (docs/07, docs/08).
+4. Next: the single run on the test split with the configuration fixed in docs/06 and docs/08, then the final write-up.
 
 ## Local API
 ```bash
