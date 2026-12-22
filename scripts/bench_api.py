@@ -28,8 +28,13 @@ for i, q in enumerate(qs):
     t0 = time.perf_counter()
     try:
         res = json.load(urllib.request.urlopen(req, timeout=300))
-    except Exception:
+    except Exception as e:
         errors += 1
+        if errors <= 3:
+            body = getattr(e, "read", lambda: b"")()[:300]
+            print(f"error on query {i + 1}: {type(e).__name__}: {e} {body!r}", flush=True)
+        if errors == 5 and not rows:
+            sys.exit("first 5 requests failed; check that scripts/serve.py is running and its terminal output")
         continue
     res["client_ms"] = (time.perf_counter() - t0) * 1000
     rows.append(res)
