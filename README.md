@@ -3,13 +3,32 @@
 Question answering over a simulated company's internal data (Slack messages, Jira tickets, Confluence pages) where **every claim must carry a citation that code verifies** against the retrieved text.
 The project measures, not demos: which chunk size, retrieval strategy (keyword, semantic, hybrid) and reranking actually help, on a public benchmark, and what each costs in latency.
 
-**Status: retrieval and reranking decided on dev ([docs/02](docs/02-retrieval-dev.md), [docs/03](docs/03-rerank.md)); answers with enforced citations evaluated on dev, final configuration fixed ([docs/06](docs/06-answers-dev-results.md)); no test-split results yet.** The plan and the rules fixed in advance are in [docs/01-plan.md](docs/01-plan.md).
+## Results (test split, 350 questions, one run)
+
+| | |
+|---|---|
+| overall = mean(correct x completeness) | **0.545** [0.494, 0.597] |
+| citation validity (quote found verbatim in the cited passage) | 0.996 |
+| gold document among the 10 passages | 0.833 |
+| latency through the local API (dev questions) | p50 5.0 s, p95 12.6 s, p99 20.5 s (97% generation) |
+| cost per question (generation) | about $0.018 |
+
+Claude as generator and judge, 10% of the corpus: not comparable with the public leaderboard. Details and error analysis: [docs/10](docs/10-test-results.md).
+
+### What the measurements said
+- **BM25 beats the small embedding model by a wide margin**, and hybrid did not improve on BM25. On test hybrid is slightly worse at Recall@20 (-0.029 [-0.058, -0.003]); it was chosen on dev, where the two could not be separated ([docs/02](docs/02-retrieval-dev.md), [docs/10](docs/10-test-results.md)).
+- Cross-encoder reranking: no established gain, about 4x the retrieval latency. Dropped ([docs/03](docs/03-rerank.md)).
+- 10 context chunks instead of 5: +0.09 on dev, the largest single improvement ([docs/06](docs/06-answers-dev-results.md)).
+- Dropping common words makes BM25 up to 5x faster and loses recall. Rejected ([docs/08](docs/08-latency-results.md)).
+- Weakest question types: paraphrased (`semantic`, retrieval misses) and multi-document (`project_related`, `completeness`).
+
+The plan and the rules fixed in advance: [docs/01-plan.md](docs/01-plan.md).
 
 ## Data
 [EnterpriseRAG-Bench](https://arxiv.org/pdf/2605.05253) (Hugging Face). The full corpus is about 500,000 documents; this project uses a subset sized for one laptop, built in stage 1.
 
-## Planned pipeline
-chunking -> local embeddings -> FAISS HNSW + SQLite BM25 -> hybrid fusion -> cross-encoder rerank -> Claude answer with citations -> citation check -> evaluation and latency.
+## Pipeline
+chunking (100 words) -> local embeddings (bge-small) -> FAISS HNSW + SQLite BM25 -> reciprocal rank fusion -> top 10 chunks -> Claude answer with citations -> verbatim-quote check in code.
 
 ## Setup
 ```bash
@@ -45,11 +64,20 @@ uv run python scripts/eval_retrieval.py --size 100 --split dev
 ```
 Methods: BM25, dense (HNSW), dense exact, hybrid (reciprocal rank fusion). Metrics at document level: Recall@5/10/20/50, Precision@5, by question type, plus latency per stage.
 
-## Where we stopped / next
-1. Done: reranking compared on dev, dropped (not significant, 4x latency), see docs/03.
-2. Done: Stage 5 on dev. v1 0.373, v2 prompt with abstention sentence 0.407, v2 with 10 chunks 0.499 (overall = mean(correct x completeness), our Claude judge, 10% of the corpus: not comparable with the leaderboard). Citation validity 0.996. See docs/04 to docs/06.
-3. Done: Stage 6. Retrieval p50 about 160 ms (BM25 is 92% of it); BM25 pruning rejected (recall loss); end-to-end through the local API p50 5.0 s, p95 12.6 s, p99 20.5 s, generation is 97% of it, $0.018 per query (docs/07, docs/08).
-4. Next: the single run on the test split with the configuration fixed in docs/06 and docs/08, then the final write-up.
+## Stage 5 and 6: answers, evaluation, latency
+```bash
+export ANTHROPIC_API_KEY=...     # shell only
+uv run python scripts/run_answers.py --run dev --prompt answer_v2.txt --abstain-text --k 10 --depth 10
+uv run python scripts/judge_answers.py --run dev
+uv run python scripts/error_analysis.py --run dev
+uv run python scripts/profile_latency.py --repeat 2
+```
+
+## Limitations
+- The judge is an LLM of the same family as the generator and was not validated against human labels.
+- A 10% subset of the corpus, one laptop, sequential requests; no throughput test, no authentication.
+- Citation checking proves a quote exists in the passage, not that the claim follows from it.
+- The test split has been used; further tuning needs new held-out questions.
 
 ## Local API
 ```bash

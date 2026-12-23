@@ -36,9 +36,9 @@ def category(r) -> str:
     hit = bool(gdocs & seen)
     r["_hit"] = hit
     if not r["answered"]:
-        return "abstained, gold doc in top 5" if hit else "abstained, gold doc not in top 5"
+        return "abstained, gold doc in context" if hit else "abstained, gold doc not in context"
     if not r["correct"]:
-        return "wrong, gold doc in top 5" if hit else "wrong, gold doc not in top 5"
+        return "wrong, gold doc in context" if hit else "wrong, gold doc not in context"
     return "correct, complete" if r["completeness"] >= 0.999 else "correct, incomplete"
 
 
@@ -55,7 +55,7 @@ print("\nby type:")
 for t in sorted(by):
     print(f"  {t}: " + "; ".join(f"{c} {n}" for c, n in by[t].most_common()))
 gh = [r for r in rows if "_hit" in r]
-print(f"\ngold doc among the 5 passages (questions with gold): {sum(r['_hit'] for r in gh)}/{len(gh)}")
+print(f"\ngold doc among the passages (questions with gold): {sum(r['_hit'] for r in gh)}/{len(gh)}")
 print(f"mean score when the gold doc was in the passages: {sum(r['score'] for r in gh if r['_hit']) / max(1, sum(r['_hit'] for r in gh)):.3f}; "
       f"when not: {sum(r['score'] for r in gh if not r['_hit']) / max(1, sum(not r['_hit'] for r in gh)):.3f}")
 
