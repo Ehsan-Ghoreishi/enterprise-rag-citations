@@ -20,7 +20,7 @@ Judge repeatability: judging the v1 answers a second time gave identical verdict
 ## Reading
 
 - **Prompt v2 and the abstention sentence:** the +0.033 on all questions is mostly the abstention sentence. Without the info-not-found type the difference is +0.014 and the interval includes 0. The prompt change raised the share of answered questions (0.64 to 0.87) but not measurably the score. I do not claim the prompt helps.
-- **K = 10 versus 5:** +0.09 with an interval clearly above 0, 21 questions better and 4 worse. This isolates the effect of context size, since prompt and abstention text are the same in both runs. The retrieval analysis explains why: with 5 chunks the gold document was missing from the context for 29 of 141 questions and those scored 0.
+- **K = 10 versus 5:** +0.09 with an interval clearly above 0, 21 questions better and 4 worse. This isolates the effect of context size, since prompt and abstention text are the same in both runs. Why it helps was only partly analysed: questions whose gold document is not in the context score 0 (29 of 141 in the first K=5 run), so more chunks can bring a missing document in; more fragments of an already retrieved document may matter as well. How much each contributes was not measured.
 - **Citation validity** stays at 0.996 in every run. Longer context did not hurt the citation check.
 - **Weak spots remain:** semantic (38 questions) 0.228, project related (12) 0.061. These multi-part and paraphrased questions still lose most points; per-type groups are small and only descriptive.
 - Info-not-found shows 1.0 for 6 questions; that is 6 questions with a fixed abstention sentence, not a robust estimate.
